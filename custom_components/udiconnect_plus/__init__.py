@@ -79,9 +79,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: UdiconnectConfigEntry) -
         _LOGGER.warning(
             "Cloud unreachable (%s): starting from the saved list of %d devices, "
             "with control over the LAN only until the cloud answers",
-            # The first refresh raises a bare ConfigEntryNotReady; the reason
-            # is its cause.
-            err.__cause__ or err,
+            # The first refresh raises a bare ConfigEntryNotReady, with the
+            # reason in its cause. The client errors carry their own message,
+            # while their cause may be an empty TimeoutError.
+            err.__cause__ if isinstance(err, ConfigEntryNotReady) else err,
             len(cached),
         )
         coordinator.data = cached

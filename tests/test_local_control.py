@@ -29,6 +29,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.udiconnect_plus import local
+from custom_components.udiconnect_plus.api import UdiconnectConnectionError
 from custom_components.udiconnect_plus.const import (
     CONF_CONTROL_MODE,
     DOMAIN,
@@ -261,6 +262,31 @@ async def test_starts_from_the_saved_list_when_the_cloud_is_down(
         assert STATE_UNAVAILABLE not in {
             state.state for state in hass.states.async_all("binary_sensor")
         }
+
+
+async def test_login_timeout_keeps_the_reason_in_the_warning(
+    hass: HomeAssistant,
+    cloud: CloudMock,
+    mock_config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _with_mode(mock_config_entry, hass, MODE_LOCAL_FALLBACK)
+    error = UdiconnectConnectionError("Timeout calling /Account/Login")
+    error.__cause__ = TimeoutError()
+    with patch(f"{_MANAGER}.async_start", new=AsyncMock()):
+        assert await setup_integration(hass, mock_config_entry)
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+        with (
+            patch(
+                "custom_components.udiconnect_plus.api.UdiconnectClient.async_login",
+                side_effect=error,
+            ),
+            caplog.at_level(logging.WARNING),
+        ):
+            await hass.config_entries.async_setup(mock_config_entry.entry_id)
+            await hass.async_block_till_done()
+
+    assert "Cloud unreachable (Timeout calling /Account/Login)" in caplog.text
 
 
 async def test_cloud_down_without_a_saved_list_still_retries(
