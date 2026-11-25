@@ -21,7 +21,11 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
-from .coordinator import UdiconnectConfigEntry, UdiconnectCoordinator
+from .coordinator import (
+    UdiconnectConfigEntry,
+    UdiconnectCoordinator,
+    async_remove_device_cache,
+)
 from .local import LOCAL_CHECK_SECONDS
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,26 +47,50 @@ async def async_setup_entry(hass: HomeAssistant, entry: UdiconnectConfigEntry) -
         entry.data[CONF_DEVICE_UUID],
     )
 
-    try:
-        await client.async_login()
-    except UdiconnectAuthError as err:
-        raise ConfigEntryAuthFailed(
-            translation_domain=DOMAIN, translation_key="invalid_auth"
-        ) from err
-    except UdiconnectError as err:
-        raise ConfigEntryNotReady(
-            translation_domain=DOMAIN,
-            translation_key="cannot_connect",
-            translation_placeholders={"error": str(err)},
-        ) from err
-
     coordinator = UdiconnectCoordinator(
         hass,
         entry,
         client,
         entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
     )
-    await coordinator.async_config_entry_first_refresh()
+    if not coordinator.local_enabled:
+        # Nothing stays stored after going back to cloud only.
+        await async_remove_device_cache(hass, entry.entry_id)
+    cached = await coordinator.async_load_device_cache()
+
+    try:
+        await client.async_login()
+        await coordinator.async_config_entry_first_refresh()
+    except UdiconnectAuthError as err:
+        # A rejected password is not hidden behind the saved list.
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="invalid_auth"
+        ) from err
+    except (UdiconnectError, ConfigEntryNotReady) as err:
+        if not cached:
+            if isinstance(err, ConfigEntryNotReady):
+                raise
+            raise ConfigEntryNotReady(
+                translation_domain=DOMAIN,
+                translation_key="cannot_connect",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        # The coordinator keeps polling and logs in again by itself.
+        _LOGGER.warning(
+            "Cloud unreachable (%s): starting from the saved list of %d devices, "
+            "with control over the LAN only until the cloud answers",
+            # The first refresh raises a bare ConfigEntryNotReady; the reason
+            # is its cause.
+            err.__cause__ or err,
+            len(cached),
+        )
+        coordinator.data = cached
+        # With a failed login no refresh has run: without this the cloud-only
+        # entities would show the placeholder values as real.
+        coordinator.last_update_success = False
+        coordinator.local_manager.set_macs(
+            device.mac_address for device in cached.values()
+        )
     _async_migrate_device_ids(hass, entry, coordinator.data)
     entry.runtime_data = coordinator
     # Registered before starting, so the sockets close even if setup fails later.
@@ -143,7 +171,7 @@ async def _async_update_listener(
     if entry.options.get(CONF_CONTROL_MODE, DEFAULT_CONTROL_MODE) != (
         coordinator.control_mode
     ):
-        # The sockets depend on the mode: start over.
+        # The sockets and the saved list depend on the mode: start over.
         hass.config_entries.async_schedule_reload(entry.entry_id)
         return
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
@@ -155,6 +183,11 @@ async def _async_update_listener(
 async def async_unload_entry(hass: HomeAssistant, entry: UdiconnectConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: UdiconnectConfigEntry) -> None:
+    """Delete the saved device list when the entry is removed."""
+    await async_remove_device_cache(hass, entry.entry_id)
 
 
 async def async_remove_config_entry_device(

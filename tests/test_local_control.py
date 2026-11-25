@@ -7,15 +7,18 @@ from collections.abc import Generator
 from datetime import timedelta
 import logging
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 from homeassistant.components.cover import (
     DOMAIN as COVER_DOMAIN,
     SERVICE_CLOSE_COVER,
     SERVICE_SET_COVER_POSITION,
     SERVICE_STOP_COVER,
 )
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -28,6 +31,7 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.udiconnect_plus import local
 from custom_components.udiconnect_plus.const import (
     CONF_CONTROL_MODE,
+    DOMAIN,
     MODE_CLOUD_ONLY,
     MODE_LOCAL_FALLBACK,
     MODE_LOCAL_ONLY,
@@ -203,6 +207,97 @@ async def test_lan_position_wins_over_the_cloud_copy(
         assert await setup_integration(hass, mock_config_entry)
 
     assert hass.states.get(SALA).attributes["current_position"] == 42
+
+
+def _heard_on_the_lan(entry: MockConfigEntry) -> None:
+    """Feed a position broadcast from the motor to the real manager."""
+    entry.runtime_data.local_manager._handle_telemetry(
+        b"\x00"
+        + bytes.fromhex(MAC.replace(":", ""))
+        + b"\xff" * 6
+        + bytes([1, 0, 0, 0xFD, 0x04, 0x00, 40]),
+        ("192.0.2.10", 20911),
+    )
+
+
+@pytest.mark.parametrize("failure", ["login", "sync"])
+async def test_starts_from_the_saved_list_when_the_cloud_is_down(
+    hass: HomeAssistant,
+    cloud: CloudMock,
+    mock_config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    _with_mode(mock_config_entry, hass, MODE_LOCAL_FALLBACK)
+    with patch(f"{_MANAGER}.async_start", new=AsyncMock()):
+        assert await setup_integration(hass, mock_config_entry)
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+        if failure == "login":
+            cloud.login_status = 500
+        else:
+            cloud.sync_exc = aiohttp.ClientError("cloud down")
+        with caplog.at_level(logging.WARNING):
+            await hass.config_entries.async_setup(mock_config_entry.entry_id)
+            await hass.async_block_till_done()
+
+        assert mock_config_entry.state is ConfigEntryState.LOADED
+        assert "starting from the saved list" in caplog.text
+        # Nothing the cloud feeds is shown as if it were current.
+        sensors = hass.states.async_all("binary_sensor")
+        assert sensors
+        assert {state.state for state in sensors} == {STATE_UNAVAILABLE}
+        assert hass.states.get(SALA).state == STATE_UNAVAILABLE
+
+        # The motor is tracked from the saved list and makes the cover usable.
+        _heard_on_the_lan(mock_config_entry)
+        await hass.async_block_till_done()
+        assert hass.states.get(SALA).attributes["current_position"] == 40
+
+        cloud.login_status = 200
+        cloud.sync_exc = None
+        await mock_config_entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        assert STATE_UNAVAILABLE not in {
+            state.state for state in hass.states.async_all("binary_sensor")
+        }
+
+
+async def test_cloud_down_without_a_saved_list_still_retries(
+    hass: HomeAssistant, cloud: CloudMock, mock_config_entry: MockConfigEntry
+) -> None:
+    cloud.sync_exc = aiohttp.ClientError("cloud down")
+    _with_mode(mock_config_entry, hass, MODE_LOCAL_FALLBACK)
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_saved_list_only_exists_in_the_local_modes(
+    hass: HomeAssistant,
+    cloud: CloudMock,
+    mock_config_entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    key = f"{DOMAIN}.{mock_config_entry.entry_id}"
+    assert await setup_integration(hass, mock_config_entry)
+    assert key not in hass_storage
+
+    with patch(f"{_MANAGER}.async_start", new=AsyncMock()):
+        hass.config_entries.async_update_entry(
+            mock_config_entry, options={CONF_CONTROL_MODE: MODE_LOCAL_FALLBACK}
+        )
+        await hass.async_block_till_done()
+        saved = hass_storage[key]["data"]
+        assert saved
+        assert "position" not in saved[0]
+
+        hass.config_entries.async_update_entry(
+            mock_config_entry, options={CONF_CONTROL_MODE: MODE_CLOUD_ONLY}
+        )
+        await hass.async_block_till_done()
+        assert key not in hass_storage
 
 
 async def test_changing_the_mode_reloads_the_entry(
