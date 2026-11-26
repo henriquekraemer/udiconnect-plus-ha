@@ -435,12 +435,14 @@ class _Lan:
 @pytest.fixture
 def lan(hass: HomeAssistant) -> Generator[_Lan]:
     fake = _Lan(hass)
+
+    def open_socket(_loop, port, _handler, _what) -> FakeTransport:
+        return fake.telemetry if port == local.PORT_TELEMETRY else fake.command
+
     with (
         patch.object(local, "time", SimpleNamespace(monotonic=lambda: fake.now)),
         patch.object(
-            UdiLocalManager,
-            "_async_open",
-            new=AsyncMock(side_effect=[fake.telemetry, fake.command]),
+            UdiLocalManager, "_async_open", new=AsyncMock(side_effect=open_socket)
         ),
     ):
         yield fake
@@ -485,6 +487,28 @@ async def test_motor_going_quiet_with_the_cloud_down(
     await lan.advance(local.REACHABLE_SECONDS + 1)
 
     assert hass.states.get(SALA).state == "unavailable"
+
+
+async def test_motor_going_quiet_after_starting_with_the_cloud_down(
+    hass: HomeAssistant,
+    cloud: CloudMock,
+    mock_config_entry: MockConfigEntry,
+    lan: _Lan,
+) -> None:
+    await _setup_lan(hass, mock_config_entry, lan)
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    cloud.login_status = 500
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    lan.manager = mock_config_entry.runtime_data.local_manager
+
+    lan.send(_position_frame(40))
+    await hass.async_block_till_done()
+    assert hass.states.get(SALA).attributes["current_position"] == 40
+
+    await lan.advance(local.REACHABLE_SECONDS + 1)
+
+    assert hass.states.get(SALA).state == STATE_UNAVAILABLE
 
 
 async def test_lan_move_is_followed_without_the_cloud(
