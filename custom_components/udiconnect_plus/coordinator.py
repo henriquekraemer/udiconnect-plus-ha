@@ -164,7 +164,9 @@ class UdiconnectCoordinator(DataUpdateCoordinator[dict[str, UdiDevice]]):
                 _LOGGER.info("New device found: %s (%s)", device.name, device.device_id)
 
         self.local_manager.set_macs(device.mac_address for device in devices.values())
-        if self.local_enabled:
+        # The cloud can answer with no devices at all: do not let that wipe the
+        # list needed to start without it.
+        if self.local_enabled and devices:
             snapshot = _snapshot(devices)
             if snapshot != self._saved:
                 await self._store.async_save(snapshot)

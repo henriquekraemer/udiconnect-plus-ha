@@ -326,6 +326,28 @@ async def test_saved_list_only_exists_in_the_local_modes(
         assert key not in hass_storage
 
 
+async def test_empty_cloud_answer_keeps_the_saved_list(
+    hass: HomeAssistant,
+    cloud: CloudMock,
+    mock_config_entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    key = f"{DOMAIN}.{mock_config_entry.entry_id}"
+    _with_mode(mock_config_entry, hass, MODE_LOCAL_FALLBACK)
+    with patch(f"{_MANAGER}.async_start", new=AsyncMock()):
+        assert await setup_integration(hass, mock_config_entry)
+        saved = hass_storage[key]["data"]
+        assert saved
+
+        for home in cloud.payload["account"]["homeList"]:
+            home.pop("deviceList")
+        await mock_config_entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+
+        assert mock_config_entry.runtime_data.data == {}
+        assert hass_storage[key]["data"] == saved
+
+
 async def test_changing_the_mode_reloads_the_entry(
     hass: HomeAssistant, cloud: CloudMock, mock_config_entry: MockConfigEntry
 ) -> None:
