@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 import logging
+import math
 from typing import Any
 
 import aiohttp
@@ -32,8 +33,9 @@ _COVER_CATEGORIES = ("curtain", "blind")
 _COVER_CONTROLLER_TYPES = ("curtain", "blind", "shutter")
 _NON_COVER_CATEGORY_HINTS = ("lock", "fechadura", "camera", "câmera", "gateway", "hub")
 
-# The app shows a curtain with this state as "configure limits": it has no
-# position yet and does not accept commands.
+# Taken from the code of the Android app (5.11.11), not from an observed payload:
+# the app shows a curtain with this state as "configure" and disables its
+# controls. Whether the cloud would refuse a command is not known.
 _PENDING_CONFIGURATION_STATE = 255
 
 
@@ -106,32 +108,40 @@ def _as_bool(value: Any, default: bool) -> bool:
     return default
 
 
-def _as_position(value: Any) -> int | None:
+def _as_number(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        position = round(float(value))
+        number = float(value)
     except (TypeError, ValueError):
         return None
-    return max(0, min(100, position))
+    return number if math.isfinite(number) else None
+
+
+def _as_position(value: Any) -> int | None:
+    # A state outside 0-100 is not a position (999 was reported in #18), so it
+    # is unknown rather than clamped to fully open or closed.
+    number = _as_number(value)
+    if number is None or not 0 <= number <= 100:
+        return None
+    return round(number)
 
 
 def _curtain_state(item: dict[str, Any], parameters: dict[str, Any]) -> Any:
     # SyncAccount sends the state twice. The app reads deviceParameters.state;
     # the top-level copy is used first and the other covers its absence.
     state = item.get("state")
-    if _as_position(state) is not None:
+    if _as_number(state) is not None:
         return state
     return parameters.get("state")
 
 
-def _is_pending_configuration(state: Any) -> bool:
-    if state is None or isinstance(state, bool):
-        return False
-    try:
-        return float(state) == _PENDING_CONFIGURATION_STATE
-    except (TypeError, ValueError):
-        return False
+def _is_pending_configuration(item: dict[str, Any], parameters: dict[str, Any]) -> bool:
+    # Either copy is enough: the app looks at deviceParameters.state only.
+    return _PENDING_CONFIGURATION_STATE in (
+        _as_number(item.get("state")),
+        _as_number(parameters.get("state")),
+    )
 
 
 def _as_str(value: Any) -> str | None:
@@ -168,8 +178,7 @@ def _parse_device(
     if not isinstance(parameters, dict):
         parameters = {}
     device_us = _as_str(item.get("deviceUS"))
-    state = _curtain_state(item, parameters)
-    needs_configuration = _is_pending_configuration(state)
+    needs_configuration = _is_pending_configuration(item, parameters)
     return UdiDevice(
         unique_id=device_us.lower() if device_us else device_id,
         device_id=device_id,
@@ -184,7 +193,9 @@ def _parse_device(
         latest_firmware_version=_as_str(item.get("lastestFirmwareVersion"))
         or _as_str(item.get("latestFirmwareVersion")),
         mac_address=_as_mac(parameters.get("physicalAddress")),
-        position=None if needs_configuration else _as_position(state),
+        position=None
+        if needs_configuration
+        else _as_position(_curtain_state(item, parameters)),
         is_online=_as_bool(item.get("isOnline"), default=True),
         is_calibrating=_as_bool(item.get("isCalibrating"), default=False),
         low_battery=_as_bool(item.get("lowBattery"), default=False),

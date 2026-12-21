@@ -75,8 +75,13 @@ def test_parse_devices_happy_path(sync_payload) -> None:
         (50, 50),
         ("75", 75),
         (33.6, 34),
-        (150, 100),
-        (-4, 0),
+        (0, 0),
+        (100, 100),
+        (150, None),
+        (999, None),
+        (-4, None),
+        ("nan", None),
+        ("inf", None),
         (None, None),
         ("", None),
         ("abc", None),
@@ -109,7 +114,7 @@ def test_parse_devices_top_level_state_wins(sync_payload) -> None:
 
 @pytest.mark.parametrize(
     ("top_level", "parameters"),
-    [(255, "255"), ("255", None), (None, "255")],
+    [(255, "255"), ("255", None), (None, "255"), (40, "255"), (255, "40")],
 )
 def test_parse_devices_pending_configuration(
     sync_payload, top_level, parameters
@@ -119,6 +124,15 @@ def test_parse_devices_pending_configuration(
     item["deviceParameters"]["state"] = parameters
     device = parse_devices(sync_payload)[SALA_KEY]
     assert device.needs_configuration is True
+    assert device.position is None
+
+
+def test_parse_devices_out_of_range_is_not_pending(sync_payload) -> None:
+    item = sync_payload["account"]["homeList"][0]["deviceList"][0]
+    item["state"] = 999
+    item["deviceParameters"]["state"] = "999"
+    device = parse_devices(sync_payload)[SALA_KEY]
+    assert device.needs_configuration is False
     assert device.position is None
 
 

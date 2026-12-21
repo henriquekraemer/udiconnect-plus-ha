@@ -124,8 +124,8 @@ class UdiconnectCover(UdiconnectEntity, CoverEntity):
 
         Home Assistant skips service calls to unavailable entities, so tying
         this to the cloud alone would block local control exactly when the
-        cloud fails. A motor without its limits set accepts no commands on
-        either route.
+        cloud fails. A motor without its limits set is unavailable on either
+        route, as the app disables its controls.
         """
         device = self.device
         if device is None or device.needs_configuration:
