@@ -110,8 +110,8 @@ still needs the cloud. Changing the mode reloads the integration.
 
 Things to know before enabling it:
 
-- Tested only on the UDIN-4208 (firmware 1.2.4.0). Other models may not accept the same
-  frames. If you try one, please report the model and firmware.
+- Tested only on the UDIN-4208 (firmware 1.2.4.0) and the UDIN-4205 (firmware 2.1.3.0).
+  Other models may not accept the same frames. If you try one, please report the model and firmware.
 - Home Assistant must be on the same network and broadcast domain as the motors, and
   able to receive UDP broadcasts on port 20911 (host networking if it runs in a container).
 - The motors do not authenticate frames on this port: any device on the same network can

@@ -57,7 +57,7 @@
           "scan_interval": "Intervalo de atualização"
         },
         "data_description": {
-          "control_mode": "Por onde os comandos de parar e mover chegam aos motores. Os modos locais também escutam os motores na rede local para saber a posição e exigem o Home Assistant na mesma rede e no mesmo domínio de broadcast dos motores. Experimental: testado apenas no UDIN-4208 (firmware 1.2.4.0).",
+          "control_mode": "Por onde os comandos de parar e mover chegam aos motores. Os modos locais também escutam os motores na rede local para saber a posição e exigem o Home Assistant na mesma rede e no mesmo domínio de broadcast dos motores. Experimental: testado apenas no UDIN-4208 (firmware 1.2.4.0) e no UDIN-4205 (firmware 2.1.3.0).",
           "scan_interval": "Com que frequência consultar a nuvem pelo estado dos dispositivos, em segundos. Depois de um comando a integração consulta mais rápido sozinha até o motor parar."
         }
       }

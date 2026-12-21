@@ -1,4 +1,4 @@
-"""Local UDP control and telemetry for Udiconnect Plus motors (UDIN-4208).
+"""Local UDP control and telemetry for Udiconnect Plus motors (UDIN-4208, UDIN-4205).
 
 What is known about the protocol (decoded from a capture of one module's
 cloud traffic and from its LAN broadcasts, November 2026):
