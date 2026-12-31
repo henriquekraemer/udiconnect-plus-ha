@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   goes down while Home Assistant is running.
   Tested on the UDIN-4208 (firmware 1.2.4.0) only.
 
+### Changed
+
+- Log in as app version 5.11.11, the current Udiconnect Plus release, instead of 4.8.8.
+
 ### Fixed
 
 - Deprecation warning on Home Assistant 2026.6+ ("has an update listener and should use
