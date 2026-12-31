@@ -44,6 +44,10 @@ CI runs hassfest, the HACS validation and the test suite. Workflows on pull requ
 from forks only run after a maintainer approves them, every time. Merging needs a
 passing CI and a maintainer review.
 
+The suite runs twice: `test` on Python 3.13 (Home Assistant 2026.2) and `test-latest` on
+Python 3.14 (the newest Home Assistant the test package supports). Only `test` is
+required to merge, but please look at `test-latest` when it fails.
+
 ## Reporting API findings
 
 The cloud API is undocumented. If you find a new endpoint, field or device type, open an
