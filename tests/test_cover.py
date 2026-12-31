@@ -40,11 +40,12 @@ from .conftest import (
     SET_POSITION_URL,
     SYNC_URL,
     CloudMock,
+    entity_id,
     setup_integration,
 )
 
-SALA = "cover.persiana_sala"
-QUARTO = "cover.persiana_quarto"
+SALA = entity_id("cover", "persiana_sala")
+QUARTO = entity_id("cover", "persiana_quarto")
 
 
 async def _advance(
@@ -328,7 +329,7 @@ async def test_new_device_is_added_later(
     cloud: CloudMock,
     setup_entry: MockConfigEntry,
 ) -> None:
-    assert hass.states.get("cover.persiana_cozinha") is None
+    assert hass.states.get(entity_id("cover", "persiana_cozinha")) is None
     cloud.payload["account"]["homeList"][0]["deviceList"].append(
         {
             "deviceId": 104,
@@ -338,10 +339,15 @@ async def test_new_device_is_added_later(
         }
     )
     await _advance(hass, freezer, DEFAULT_SCAN_INTERVAL + 1)
-    state = hass.states.get("cover.persiana_cozinha")
+    state = hass.states.get(entity_id("cover", "persiana_cozinha"))
     assert state is not None
     assert state.attributes[ATTR_CURRENT_POSITION] == 50
-    assert hass.states.get("binary_sensor.persiana_cozinha_connectivity").state == "on"
+    assert (
+        hass.states.get(
+            entity_id("binary_sensor", "persiana_cozinha_connectivity")
+        ).state
+        == "on"
+    )
 
 
 async def test_device_removed_from_account_becomes_unavailable(

@@ -8,8 +8,14 @@ import json
 import pathlib
 from typing import Any
 
-from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
+from homeassistant.const import (
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    MAJOR_VERSION,
+    MINOR_VERSION,
+)
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -37,6 +43,31 @@ _FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 
 # deviceUS of device 101, the only one in the fixture that has it
 SALA_KEY = "aaaaaaaa-0000-4000-8000-000000000101"
+
+# Home Assistant 2026.6 started putting the area in new entity ids. The area of
+# these devices is the name of their home.
+_AREA_IN_ENTITY_ID = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 6)
+
+
+def entity_id(domain: str, object_id: str, area: str = "casa") -> str:
+    """Return the id this version of Home Assistant gives to a new entity."""
+    prefix = f"{area}_" if _AREA_IN_ENTITY_ID else ""
+    return f"{domain}.{prefix}{object_id}"
+
+
+def get_device(
+    hass: HomeAssistant, entry: MockConfigEntry, device_key: str
+) -> dr.DeviceEntry | None:
+    """Return a device of the entry.
+
+    async_get_device is deprecated since Home Assistant 2026.9, and the oldest
+    supported versions do not have its replacement.
+    """
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return next(
+        (device for device in devices if (DOMAIN, device_key) in device.identifiers),
+        None,
+    )
 
 
 @pytest.fixture(autouse=True)

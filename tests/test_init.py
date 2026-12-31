@@ -20,6 +20,8 @@ from .conftest import (
     TEST_PASSWORD,
     TEST_UUID,
     CloudMock,
+    entity_id,
+    get_device,
     setup_integration,
 )
 
@@ -30,16 +32,31 @@ async def test_setup_and_unload(
     assert await setup_integration(hass, mock_config_entry)
     assert mock_config_entry.state is ConfigEntryState.LOADED
 
-    assert hass.states.get("cover.persiana_sala") is not None
-    assert hass.states.get("cover.persiana_quarto") is not None
-    assert hass.states.get("cover.fechadura_entrada") is None
-    assert hass.states.get("binary_sensor.persiana_sala_connectivity") is not None
-    assert hass.states.get("binary_sensor.persiana_sala_low_battery") is not None
-    assert hass.states.get("binary_sensor.fechadura_entrada_connectivity") is not None
-    assert hass.states.get("update.persiana_sala_firmware") is not None
+    assert hass.states.get(entity_id("cover", "persiana_sala")) is not None
+    assert hass.states.get(entity_id("cover", "persiana_quarto")) is not None
+    assert (
+        hass.states.get(entity_id("cover", "fechadura_entrada", area="escritorio"))
+        is None
+    )
+    assert (
+        hass.states.get(entity_id("binary_sensor", "persiana_sala_connectivity"))
+        is not None
+    )
+    assert (
+        hass.states.get(entity_id("binary_sensor", "persiana_sala_low_battery"))
+        is not None
+    )
+    assert (
+        hass.states.get(
+            entity_id(
+                "binary_sensor", "fechadura_entrada_connectivity", area="escritorio"
+            )
+        )
+        is not None
+    )
+    assert hass.states.get(entity_id("update", "persiana_sala_firmware")) is not None
 
-    device_registry = dr.async_get(hass)
-    device = device_registry.async_get_device(identifiers={(DOMAIN, SALA_KEY)})
+    device = get_device(hass, mock_config_entry, SALA_KEY)
     assert device is not None
     assert device.name == "Persiana Sala"
     assert device.manufacturer == "Udinese"
@@ -301,8 +318,7 @@ async def test_remove_stale_device(
     setup_entry: MockConfigEntry,
 ) -> None:
     assert await async_setup_component(hass, "config", {})
-    device_registry = dr.async_get(hass)
-    device = device_registry.async_get_device(identifiers={(DOMAIN, SALA_KEY)})
+    device = get_device(hass, setup_entry, SALA_KEY)
     assert device is not None
 
     client = await hass_ws_client(hass)
@@ -327,4 +343,4 @@ async def test_remove_stale_device(
     )
     response = await client.receive_json()
     assert response["success"]
-    assert device_registry.async_get_device(identifiers={(DOMAIN, SALA_KEY)}) is None
+    assert get_device(hass, setup_entry, SALA_KEY) is None

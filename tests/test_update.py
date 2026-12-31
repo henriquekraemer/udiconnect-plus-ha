@@ -16,26 +16,26 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.udiconnect_plus.const import DEFAULT_SCAN_INTERVAL
 
-from .conftest import SALA_KEY, CloudMock
+from .conftest import SALA_KEY, CloudMock, entity_id
 
 
 async def test_update_entities(
     hass: HomeAssistant, setup_entry: MockConfigEntry
 ) -> None:
-    sala = hass.states.get("update.persiana_sala_firmware")
+    sala = hass.states.get(entity_id("update", "persiana_sala_firmware"))
     assert sala.state == STATE_OFF
     assert sala.attributes[ATTR_INSTALLED_VERSION] == "2.1.3.0"
     assert sala.attributes[ATTR_LATEST_VERSION] == "2.1.3.0"
     assert sala.attributes["device_class"] == "firmware"
     assert sala.attributes["supported_features"] == 0
 
-    quarto = hass.states.get("update.persiana_quarto_firmware")
+    quarto = hass.states.get(entity_id("update", "persiana_quarto_firmware"))
     assert quarto.state == STATE_ON
     assert quarto.attributes[ATTR_INSTALLED_VERSION] == "1.2.0"
     assert quarto.attributes[ATTR_LATEST_VERSION] == "2.1.3.0"
 
     registry = er.async_get(hass)
-    firmware = registry.async_get("update.persiana_sala_firmware")
+    firmware = registry.async_get(entity_id("update", "persiana_sala_firmware"))
     assert firmware.unique_id == f"{SALA_KEY}_firmware"
 
 
@@ -51,11 +51,14 @@ async def test_update_falls_back_to_flag(
     freezer.tick(timedelta(seconds=DEFAULT_SCAN_INTERVAL + 1))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    state = hass.states.get("update.persiana_sala_firmware")
+    state = hass.states.get(entity_id("update", "persiana_sala_firmware"))
     assert state.attributes[ATTR_LATEST_VERSION] is None
 
     item["newFirmwareAvailable"] = False
     freezer.tick(timedelta(seconds=DEFAULT_SCAN_INTERVAL + 1))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert hass.states.get("update.persiana_sala_firmware").state == STATE_OFF
+    assert (
+        hass.states.get(entity_id("update", "persiana_sala_firmware")).state
+        == STATE_OFF
+    )

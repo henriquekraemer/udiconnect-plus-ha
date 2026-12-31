@@ -34,7 +34,13 @@ from custom_components.udiconnect_plus.const import (
 )
 from custom_components.udiconnect_plus.local import CommandResult, UdiLocalManager
 
-from .conftest import SET_POSITION_URL, SYNC_URL, CloudMock, setup_integration
+from .conftest import (
+    SET_POSITION_URL,
+    SYNC_URL,
+    CloudMock,
+    entity_id,
+    setup_integration,
+)
 from .test_local import (
     ADDR,
     FakeTransport,
@@ -43,7 +49,7 @@ from .test_local import (
     _telemetry,
 )
 
-SALA = "cover.persiana_sala"
+SALA = entity_id("cover", "persiana_sala")
 MAC = "aa:bb:cc:dd:ee:01"
 
 _MANAGER = "custom_components.udiconnect_plus.coordinator.UdiLocalManager"
