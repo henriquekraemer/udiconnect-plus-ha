@@ -22,8 +22,9 @@ this integration talks to the same cloud API the app uses.
 
 ## Compatibility
 
-Every device the Udiconnect Plus app shows as a curtain (`controllerType: Curtain`) gets a
-cover entity; the API is the same for all of them. What has actually been exercised:
+Every device the Udiconnect Plus app shows as a curtain (category `Curtain` or `Blind`,
+whatever its `controllerType`) gets a cover entity; the API is the same for all of them.
+For other categories `controllerType` decides. What has actually been exercised:
 
 | Model | What it is | Status | Open/close/position | Stop | Sensors, firmware entity |
 |---|---|---|---|---|---|
@@ -81,8 +82,8 @@ Each motor becomes a device with:
 Translations: English, Portuguese (Brazil and Portugal) and Spanish.
 
 Cover attributes: `device_id`, `home_id`, `home_name`, `category`, `is_calibrating`.
-Devices whose `controllerType` is not `Curtain` (locks, for example) only get the
-diagnostic entities.
+Devices that are not curtains by `category` or `controllerType` (locks, for example) only
+get the diagnostic entities.
 
 ### Options
 
@@ -149,6 +150,10 @@ Entities show up as *unavailable* when the cloud reports the device offline or t
 poll failed. The cloud has periodic hiccups (503, connection reset, timeouts); the
 integration recovers on the next successful poll.
 
+A cover is also *unavailable* while the motor's limits are not set (state `255`, which the
+app shows as "configure"). The connectivity sensor can still say *connected* in that case.
+Set the limits in the app; the cover comes back on the next poll.
+
 If every entity of a device shows up twice, one working and one permanently
 unavailable, the cloud gave the device a new `deviceId` while version 1.0.2 or older
 was installed. Later versions do not create the second set, but they cannot merge the
@@ -168,7 +173,10 @@ Everything below comes from observing the Android app.
   `deviceUS` (GUID), `description`, `controllerType` (`Curtain`), `category` (`Blind`),
   `deviceModelDescription` (e.g. `UDIN-4205`), `currentFirmwareVersion`,
   `lastestFirmwareVersion` (sic), `state` (position 0-100), `isOnline`, `isCalibrating`,
-  `lowBattery`, `newFirmwareAvailable`, `deviceParameters.physicalAddress` (MAC)
+  `lowBattery`, `newFirmwareAvailable`, `deviceParameters.physicalAddress` (MAC),
+  `deviceParameters.state` (second copy of `state`, the one the app reads)
+- `state` 255 means the limits are not set, according to the app's code; it has not been
+  observed in a payload. Any other value outside 0-100 is treated as an unknown position
 - `POST /Curtain/SetPositionCurtain` handles every command, selected by `action`:
   - `{"action": "CurtainSetPosition", "deviceId": 123, "position": 50}`; always send
     `position`; when it is missing the cloud uses 0

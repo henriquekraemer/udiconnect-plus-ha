@@ -120,14 +120,15 @@ class UdiconnectCover(UdiconnectEntity, CoverEntity):
 
     @property
     def available(self) -> bool:
-        """Return True if the device answers on the LAN or the cloud says online.
+        """Return True if the device can be controlled over the LAN or the cloud.
 
         Home Assistant skips service calls to unavailable entities, so tying
         this to the cloud alone would block local control exactly when the
-        cloud fails.
+        cloud fails. A motor without its limits set is unavailable on either
+        route, as the app disables its controls.
         """
         device = self.device
-        if device is None:
+        if device is None or device.needs_configuration:
             return False
         if self._local_reachable():
             return True
