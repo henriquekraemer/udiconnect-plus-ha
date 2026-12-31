@@ -8,7 +8,8 @@ By default nothing is sent or received on the local network. With a local **Cont
 mode** (experimental), the integration listens on UDP 20911 and sends discovery, *stop*
 and *move to position* frames to the motors on UDP 20910, without credentials. The
 motors accept these frames unauthenticated from any device on the same network, whether
-or not the integration is used.
+or not the integration is used. A local mode also saves a list of your devices, including
+names, ids and MAC addresses, in Home Assistant's `.storage` (see the README).
 
 ## Reporting a vulnerability
 

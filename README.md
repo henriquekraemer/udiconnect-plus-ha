@@ -97,7 +97,7 @@ on port 20910. The local modes use that channel:
 
 | Mode | Commands | State |
 |---|---|---|
-| Cloud only | Cloud | Cloud. Nothing is opened locally |
+| Cloud only | Cloud | Cloud. Nothing is opened or stored locally |
 | Local network, cloud if the motor does not confirm | LAN first; if the motor does not acknowledge within a few seconds, the same command is sent through the cloud | Motor broadcasts, with the cloud as fallback |
 | Local network only | LAN; an error if the motor does not acknowledge | Motor broadcasts, with the cloud as fallback |
 
@@ -105,8 +105,13 @@ A command counts only when the motor acknowledges it, and for a move only when i
 the requested target. Both commands are absolute, so resending one is harmless, and a
 newer command for the same motor replaces one still waiting. With the fallback, a motor
 not heard on the network lately gets the command through the cloud right away. The local
-modes keep working if the cloud goes down while Home Assistant is running; starting up
-still needs the cloud. Changing the mode reloads the integration.
+modes keep working if the cloud goes down. Changing the mode reloads the integration.
+
+With a local mode, the integration also keeps a list of your devices in Home Assistant's
+`.storage`, so it can start and keep controlling the motors over the LAN while the cloud
+is down. For each device it saves the name, ids, home name and id, category, controller
+type, model, current and latest firmware and MAC address, but no live values. The list is
+deleted when you go back to *Cloud only* or remove the integration.
 
 Things to know before enabling it:
 
